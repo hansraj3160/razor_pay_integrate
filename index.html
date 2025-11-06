@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopzeo - Product Page</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .product-card {
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+            width: 100%;
+            max-width: 350px;
+            text-align: left;
+        }
+
+        .product-image {
+            width: 100%;
+            /* Fix: Set a fixed height and use object-fit */
+            height: 250px; /* You can adjust this height as needed */
+            object-fit: contain; /* Ensures the image covers the area without distortion */
+            display: block;
+        }
+        /* Alternative for aspect ratio without fixed height: */
+        /*  */
+
+
+        .product-content {
+            padding: 24px;
+        }
+
+        .product-title {
+            font-size: 22px;
+            font-weight: 600;
+            margin: 0 0 10px 0;
+            color: #111;
+        }
+
+        .product-description {
+            font-size: 14px;
+            color: #555;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .product-price {
+            font-size: 24px;
+            font-weight: 700;
+            color: #000;
+            margin-bottom: 20px;
+        }
+
+        #pay-button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 14px 20px;
+            margin: 0;
+            border: none;
+            cursor: pointer;
+            width: 100%;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 8px;
+            transition: background-color 0.3s ease;
+        }
+
+        #pay-button:hover {
+            background-color: #45a049;
+        }
+
+        #status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            width: 100%;
+            max-width: 350px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        
+        .hidden { display: none; }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+
+    <main>
+        <div class="product-card">
+            <img src="https://s3.ap-south-1.amazonaws.com/nushop-catalogue/6895f27076ac2e8d9b64a180/cat_img/roshni_garments_fancy_net_frock_dresses_ES3B27OJZC_2025-09-06_1.jpeg" 
+                 alt="Sample Product Image" 
+                 class="product-image">
+            
+            <div class="product-content">
+                <h3 class="product-title">Fancy Net Frock Dress</h3>
+                <p class="product-description">
+                    Yeh ek sample product hai jise hum kharidenge.
+                </p>
+                <div class="product-price">₹100.00</div>
+                
+                <button id="pay-button">Pay with Razorpay</button>
+            </div>
+        </div>
+
+        <div id="status" class="hidden"></div>
+    </main>
+
+
+    <script>
+        const payButton = document.getElementById('pay-button');
+        const statusDiv = document.getElementById('status');
+        
+        const API_BASE_URL = 'http://localhost:5000';
+        const razorpayKey = process.env.RAZORPAY_KEY_ID; // Replace with your Key ID
+
+        payButton.addEventListener('click', async () => {
+            statusDiv.className = 'hidden';
+            statusDiv.textContent = '';
+            
+            try {
+                // --- Step 1: Create a Razorpay Order ---
+                const { data: razorpayOrder } = await axios.post(`${API_BASE_URL}/create-order`, {
+                    amount: 100,
+                    currency: "INR",
+                    receipt: "receipt_sample_123"
+                });
+
+                const { id: razorpayOrderId, amount, currency } = razorpayOrder;
+
+                // --- Step 2: Open Razorpay Checkout ---
+                const options = {
+                    key: razorpayKey,
+                    amount: amount,
+                    currency: currency,
+                    name: "Shopzeo",
+                    description: "Test Transaction",
+                    image: "https://example.com/your_logo.png",
+                    order_id: razorpayOrderId,
+                    handler: async function (response) {
+                        // --- Step 3: Verify the Payment ---
+                        const verificationData = {
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_signature: response.razorpay_signature,
+                        };
+
+                        try {
+                            const { data: verificationResult } = await axios.post(`${API_BASE_URL}/verify-payment`, verificationData);
+                            
+                            if (verificationResult.status === 'success') {
+                                statusDiv.textContent = `Payment Successful! Payment ID: ${response.razorpay_payment_id}`;
+                                statusDiv.className = 'success';
+                            } else {
+                                statusDiv.textContent = 'Payment verification failed.';
+                                statusDiv.className = 'error';
+                            }
+
+                        } catch (err) {
+                            statusDiv.textContent = 'Payment verification failed. Please contact support.';
+                            statusDiv.className = 'error';
+                        }
+                    },
+                    prefill: {
+                        name: "Test User",
+                        email: "test.user@example.com",
+                        contact: "9999999999"
+                    },
+                    notes: {
+                        address: "Shopzeo Corporate Office"
+                    },
+                    theme: {
+                        color: "#3399cc"
+                    }
+                };
+
+                const rzp = new Razorpay(options);
+                rzp.on('payment.failed', function (response) {
+                    statusDiv.textContent = `Payment Failed: ${response.error.description}`;
+                    statusDiv.className = 'error';
+                });
+                rzp.open();
+
+            } catch (error) {
+                console.error("Payment Error:", error);
+                statusDiv.textContent = (error.response && error.response.data.message) 
+                    ? error.response.data.message 
+                    : 'An error occurred. Please try again.';
+                statusDiv.className = 'error';
+            }
+        });
+    </script>
+
+</body>
+</html>
